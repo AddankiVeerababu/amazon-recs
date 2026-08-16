@@ -1,0 +1,12 @@
+amazon_recs_dbt:
+  outputs:
+    dev:
+      dbname: amazon_recs
+      host: postgres
+      pass: recs_password
+      port: 5432
+      schema: dbt_dev
+      threads: 4
+      type: postgres
+      user: recs_user
+  target: dev

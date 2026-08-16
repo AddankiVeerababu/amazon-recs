@@ -1,0 +1,36 @@
+FROM apache/airflow:2.9.3-python3.11
+
+# libgomp1 (GNU OpenMP runtime) is required by implicit's compiled
+# Cython extensions for parallel matrix operations (ALS training).
+# This is an OS-level shared library, not a Python package -- pip
+# installing implicit succeeds fine, but importing it fails at
+# runtime without this. Must install as root, before switching to the
+# lower-privileged airflow user for the pip installs below.
+USER root
+RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 \
+    && rm -rf /var/lib/apt/lists/*
+
+USER airflow
+
+RUN pip install --no-cache-dir \
+    pandera>=0.20.0 ftfy==6.2.3 psycopg2-binary dbt-postgres>=1.8.0 \
+    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.9.3/constraints-3.11.txt"
+
+# datasets installed with --no-deps: its core dependencies (pandas,
+# pyarrow, numpy, dill, filelock) are already satisfied by Airflow''s
+# base image. Letting pip resolve datasets'' full dependency tree
+# against Airflow''s constraint file caused a 20+ minute backtracking
+# search with no resolution (requests>=2.32.2 required by datasets
+# vs requests==2.31.0 pinned by Airflow''s constraints). Installing
+# with --no-deps skips that search entirely; the handful of genuinely
+# missing small packages are installed explicitly on the next line.
+RUN pip install --no-cache-dir datasets==2.20.0 --no-deps
+
+RUN pip install --no-cache-dir huggingface-hub xxhash multiprocess pyarrow-hotfix
+
+# ML packages needed for the automated retraining DAG (retrain_als.py).
+# Installed with the same constraints file as the first layer to avoid
+# the SQLAlchemy/pandas version conflicts documented in Finding 15.
+RUN pip install --no-cache-dir \
+    joblib>=1.4.0 implicit>=0.7.2 scipy>=1.12.0 \
+    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-2.9.3/constraints-3.11.txt"

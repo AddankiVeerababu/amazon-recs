@@ -1,0 +1,52 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: amazon_recs_postgres
+    environment:
+      POSTGRES_USER: recs_user
+      POSTGRES_PASSWORD: recs_password
+      POSTGRES_DB: amazon_recs
+    ports:
+      - "5433:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+
+  airflow_postgres:
+    image: postgres:16
+    container_name: amazon_recs_airflow_db
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - airflow_pg_data:/var/lib/postgresql/data
+
+  airflow:
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile.airflow
+    container_name: amazon_recs_airflow
+    depends_on:
+      - airflow_postgres
+      - postgres
+    environment:
+      AIRFLOW__CORE__EXECUTOR: LocalExecutor
+      AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@airflow_postgres:5432/airflow
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      RECS_DB_HOST: postgres
+      RECS_DB_PORT: "5432"
+    ports:
+      - "8080:8080"
+    volumes:
+      - ../dags:/opt/airflow/dags
+      - ../src:/opt/airflow/src
+      - ../data:/opt/airflow/data
+      - ../amazon_recs_dbt:/opt/airflow/amazon_recs_dbt
+      - ../models:/opt/airflow/models
+      - ../models:/opt/airflow/models
+      - ./dbt_profile:/home/airflow/.dbt
+    command: standalone
+
+volumes:
+  pg_data:
+  airflow_pg_data:

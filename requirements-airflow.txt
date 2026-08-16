@@ -1,0 +1,8 @@
+datasets==2.20.0
+pandera>=0.20.0
+ftfy==6.2.3
+psycopg2-binary
+dbt-postgres>=1.8.0
+joblib>=1.4.0
+implicit>=0.7.2
+scipy>=1.12.0

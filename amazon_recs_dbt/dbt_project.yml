@@ -1,0 +1,32 @@
+# Name your project! Project names should contain only lowercase characters
+# and underscores. A good package name should reflect your organization's
+# name or the intended use of these models
+name: 'amazon_recs_dbt'
+version: '1.0.0'
+
+# This setting configures which "profile" dbt uses for this project.
+profile: 'amazon_recs_dbt'
+
+# These configurations specify where dbt should look for different types of files.
+model-paths: ["models"]
+analysis-paths: ["analyses"]
+test-paths: ["tests"]
+seed-paths: ["seeds"]
+macro-paths: ["macros"]
+snapshot-paths: ["snapshots"]
+
+clean-targets:
+  - "target"
+  - "dbt_packages"
+
+# Staging models are lightweight pass-throughs over raw source tables --
+# materialized as views so they always reflect current source data with
+# no extra storage cost. Marts hold the real dimensional model (fact/dim
+# tables with business logic) -- materialized as tables since they're
+# read more often and are worth the one-time compute cost to persist.
+models:
+  amazon_recs_dbt:
+    staging:
+      +materialized: view
+    marts:
+      +materialized: table

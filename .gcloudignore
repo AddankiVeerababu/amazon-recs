@@ -1,0 +1,28 @@
+# Cloud Build upload exclusions -- deliberately DIFFERENT from .gitignore.
+# .gitignore excludes models/ entirely (correct -- don''t commit large
+# binaries to git). But Cloud Build needs the trained model file in its
+# upload to bake it into the Docker image. This file overrides that,
+# explicitly allowing the two specific model files needed for serving
+# while still excluding genuinely unnecessary bulk.
+
+.git/
+venv/
+node_modules/
+__pycache__/
+*.pyc
+.pytest_cache/
+
+data/raw/
+data/interim/
+data/processed/
+
+# Explicitly re-include only the two files the backend Dockerfile needs
+!models/als_production.joblib
+!models/popularity_fallback.json
+
+frontend/dist/
+frontend/node_modules/
+
+.env
+mlruns/
+logs/

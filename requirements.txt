@@ -1,0 +1,13 @@
+﻿pandas>=2.2.3
+numpy>=2.1.0
+pyarrow>=17.0.0
+datasets==2.20.0
+pandera>=0.20.0
+python-dotenv==1.0.1
+tenacity==8.5.0
+jupyter==1.0.0
+matplotlib==3.9.2
+ftfy==6.2.3
+psycopg2-binary>=2.9.12
+sqlalchemy==2.0.32
+dbt-postgres>=1.8.0

@@ -1,0 +1,20 @@
+steps:
+  - name: "gcr.io/cloud-builders/docker"
+    args:
+      - "build"
+      - "-t"
+      - "us-central1-docker.pkg.dev/amazon-recs-app/amazon-recs-repo/backend:latest"
+      - "-f"
+      - "docker/Dockerfile.backend"
+      - "."
+  - name: "gcr.io/cloud-builders/docker"
+    args:
+      - "build"
+      - "-t"
+      - "us-central1-docker.pkg.dev/amazon-recs-app/amazon-recs-repo/frontend:latest"
+      - "-f"
+      - "docker/Dockerfile.frontend"
+      - "."
+images:
+  - "us-central1-docker.pkg.dev/amazon-recs-app/amazon-recs-repo/backend:latest"
+  - "us-central1-docker.pkg.dev/amazon-recs-app/amazon-recs-repo/frontend:latest"

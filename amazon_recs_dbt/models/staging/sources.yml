@@ -1,0 +1,12 @@
+﻿version: 2
+
+sources:
+  - name: raw
+    schema: public
+    tables:
+      - name: fact_ratings
+        description: "Raw ratings fact table, loaded directly via psycopg2 bulk insert (src/data/load_to_postgres.py)"
+      - name: dim_movie
+        description: "Raw movie/item dimension, loaded directly (Type 1, no history tracking yet)"
+      - name: dim_user
+        description: "Raw user dimension, loaded directly (will become SCD2 via dbt snapshot)"
