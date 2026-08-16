@@ -41,6 +41,7 @@ Every layer runs on real infrastructure: PostgreSQL + dbt for dimensional modeli
 ## 3. Architecture
 
 ### 3.1 High-Level Flow
+
 Raw Amazon Reviews data
 -> ingest, validate, preprocess
 -> PostgreSQL (dimensional model via dbt, SCD Type 2 on user profiles)
@@ -48,66 +49,33 @@ Raw Amazon Reviews data
 -> FastAPI backend serves recommendations + Claude Haiku explanation
 -> React frontend (signup -> browse/search/rate -> recommendations -> signout)
 -> Live user ratings feed an hourly Airflow retraining loop back into the served model
-### 3.2 Low-Level Architecture Diagram
-┌─────────────────────────────────────────────────────────────────────────┐
-│ DATA ENGINEERING │
-│ │
-│ Amazon Reviews 2023 (McAuley Lab) ── 7.4M ratings, 748K items │
-│ │ │
-│ ▼ │
-│ ingest → validate (Pandera) → preprocess (ftfy, genre whitelist) │
-│ │ │
-│ ▼ │
-│ PostgreSQL ── fact_ratings / dim_movie / dim_user (raw load) │
-│ │ │
-│ ▼ │
-│ dbt ── staging → marts (fact/dim) → dim_user_snapshot (SCD Type 2) │
-│ │ │
-│ ▼ │
-│ Apache Airflow ── orchestrates the full pipeline above (8 tasks) │
-└─────────────────────────────────────────────────────────────────────────┘
-│
-▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│ MACHINE LEARNING — 6-model comparison │
-│ │
-│ Popularity → Item-KNN → ALS (production) → LightGBM → Two-Tower (PyTorch)│
-│ Evaluated: Recall@K / NDCG@K / MAP@10, temporal train/test split │
-│ MLflow experiment tracking │
-└─────────────────────────────────────────────────────────────────────────┘
-│
-▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│ CLOSED-LOOP MLOPS (the core engineering achievement of this project) │
-│ │
-│ Live app_ratings (Postgres) ──┐ │
-│ ▼ │
-│ retrain_als.py (hourly, via Airflow retrain_als_pipeline)│
-│ combines 7.4M historical + live app ratings │
-│ │ │
-│ ▼ │
-│ POST /admin/reload-model ──► hot-reloads the live model │
-│ (verified: no server restart) │
-└─────────────────────────────────────────────────────────────────────────┘
-│
-▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│ BACKEND (FastAPI) — Cloud Run │
-│ │
-│ JWT auth (signup/login/signout w/ real token revocation) │
-│ GET /recommendations ── ALS-served, cold-start fallback │
-│ GET /recommendations/summary ── + Claude Haiku explanation (isolated) │
-│ GET /items/search, /items/popular ── real title search & browse │
-│ POST /admin/reload-model ── hot-reload trigger for the retrain loop │
-└─────────────────────────────────────────────────────────────────────────┘
-│
-▼
-┌─────────────────────────────────────────────────────────────────────────┐
-│ FRONTEND (React + Vite) — Cloud Run (nginx) │
-│ │
-│ Login → Signup → Browse/Search/Rate → Recommendations → Profile/Signout │
-└─────────────────────────────────────────────────────────────────────────┘
 
+
+### 3.2 System Architecture
+
+```mermaid
+flowchart TD
+    A[Amazon Reviews 2023<br/>7.4M ratings, 748K items] --> B[Ingest, Validate, Preprocess]
+    B --> C[(PostgreSQL<br/>fact_ratings / dim_movie / dim_user)]
+    C --> D[dbt: staging → marts → SCD2 snapshot]
+    D --> E[Airflow: 8-task data pipeline]
+
+    E --> F[6-Model Comparison<br/>Popularity, Item-KNN, ALS, LightGBM, Two-Tower]
+    F --> G[ALS selected for production serving]
+
+    G --> H[FastAPI Backend on Cloud Run]
+    H --> I[React Frontend on Cloud Run]
+
+    J[Live user ratings] -->|Postgres app_ratings| K[Airflow: hourly retrain_als task]
+    K --> L[POST /admin/reload-model]
+    L -->|hot-reload, no restart| H
+
+    H --> M[Claude Haiku explanation layer]
+
+    style G fill:#e94560,color:#fff
+    style K fill:#4caf50,color:#fff
+    style L fill:#4caf50,color:#fff
+```
 
 ## 4. Model Selection — Comparison and Results
 
@@ -142,33 +110,40 @@ order rather than a random shuffle).
 ## 6. Repository Structure
 
 amazon-recs/
-├── src/
-│ ├── data/ Ingestion, Pandera validation, preprocessing, DB loaders
-│ ├── models/ 6-model suite (als_model, lgbm_ranker, two_tower, etc.),
-│ │ evaluation metrics, retrain_als.py (the closed-loop script)
-│ ├── api/ FastAPI app — auth, recommendations, admin reload endpoint
-│ ├── auth/ JWT auth (hashing, token issue/decode/revocation)
-│ └── explain/ Claude Haiku explanation layer
-├── frontend/ React app (login, signup, browse/search, recommendations, profile)
-├── dags/ Airflow DAGs — amazon_recs_pipeline.py (8-task data pipeline),
-│ retrain_als_dag.py (2-task hourly retraining loop)
-├── amazon_recs_dbt/ dbt project — staging models, fact/dim marts, SCD2 snapshot
-├── sql/analytics/ Hand-written analytical SQL (window functions, tuning notes)
-├── docker/ Dockerfiles (backend, frontend, Airflow), Compose, nginx
-├── screenshots/ Live deployment screenshots
-├── docs/eda_notes.md 37 documented engineering findings
-└── cloudbuild.yaml GCP remote build config
+src/
+data/ - Ingestion, Pandera validation, preprocessing, DB loaders
+models/ - 6-model suite (als_model, lgbm_ranker, two_tower, etc.)
+evaluation metrics, retrain_als.py (the closed-loop script)
+api/ - FastAPI app: auth, recommendations, admin reload endpoint
+auth/ - JWT auth (hashing, token issue/decode/revocation)
+explain/ - Claude Haiku explanation layer
+frontend/ - React app (login, signup, browse/search, recommendations, profile)
+dags/ - Airflow DAGs:
+amazon_recs_pipeline.py (8-task data pipeline)
+retrain_als_dag.py (2-task hourly retraining loop)
+amazon_recs_dbt/ - dbt project: staging models, fact/dim marts, SCD2 snapshot
+sql/analytics/ - Hand-written analytical SQL (window functions, tuning notes)
+docker/ - Dockerfiles (backend, frontend, Airflow), Compose, nginx
+screenshots/ - Live deployment screenshots
+docs/eda_notes.md - 37 documented engineering findings
+cloudbuild.yaml - GCP remote build config
 
 
 ## 7. Closed-Loop MLOps Design
 
-┌────────────┐ ┌──────────────┐ ┌───────────────────┐ ┌──────────────────┐
-│ User rates │────►│ app_ratings │────►│ Airflow: hourly │────►│ POST /admin/ │
-│ a movie │ │ (Postgres) │ │ retrain_als task │ │ reload-model │
-│ in the app │ │ │ │ (combines 7.4M │ │ (hot-reload, no │
-└────────────┘ └──────────────┘ │ historical + live) │ │ server restart) │
-└───────────────────┘ └──────────────────┘
+```mermaid
+flowchart LR
+    A[User rates a movie<br/>in the app] --> B[(app_ratings<br/>Postgres)]
+    B --> C[Airflow: hourly<br/>retrain_als task]
+    C --> D[Combines 7.4M historical<br/>+ live app ratings]
+    D --> E[POST /admin/reload-model]
+    E --> F[Hot-reload<br/>no server restart]
+    F -.->|updated model serves<br/>next request| A
 
+    style C fill:#4caf50,color:#fff
+    style E fill:#4caf50,color:#fff
+    style F fill:#e94560,color:#fff
+```
 
 **Verified end-to-end, not just built:** a real test account was confirmed to receive only cold-start fallback recommendations before any rating activity; after rating movies, the fallback persisted (proving the loop is not automatic without the retrain step); after running `retrain_als.py` and calling `/admin/reload-model`, the same account's `/recommendations` response flipped from `used_cold_start_fallback: true` to `false`, with genuinely different, personalized results.
 
